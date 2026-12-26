@@ -1,0 +1,2203 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ET Classroom 教室與器材借用平台</title>
+  <!-- 載入 Google Fonts Noto Sans TC 與 Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- 載入 Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Vue 3 CDN -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+          },
+          colors: {
+            tkuBlue: '#1E4E79',
+            tkuBlueDark: '#163A5C',
+            morandiBlue: '#5B7C99',
+            warmBg: '#F8FAFC',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F8FAFC;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+    }
+    [v-cloak] {
+      display: none;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-tkuBlue selection:text-white">
+  <div id="app" v-cloak class="min-h-screen flex flex-col">
+    <!-- 全局 Toast 通知訊息 -->
+    <transition
+      enter-active-class="transform ease-out duration-300 transition"
+      enter-from-class="translate-y-2 opacity-0 sm:translate-y-0 sm:translate-x-2"
+      enter-to-class="translate-y-0 opacity-100 sm:translate-x-0"
+      leave-active-class="transition ease-in duration-200"
+      leave-from-class="opacity-100"
+      leave-to-class="opacity-0"
+    >
+      <div v-if="toast.show" class="fixed bottom-5 right-5 z-50 max-w-sm w-full bg-slate-900 text-white px-4 py-3.5 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-3">
+        <span
+          class="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold"
+          :class="toast.type === 'success' ? 'bg-emerald-500 text-white' : (toast.type === 'warning' ? 'bg-amber-500 text-slate-900' : 'bg-rose-500 text-white')"
+        >
+          {{ toast.type === 'success' ? '✓' : '!' }}
+        </span>
+        <div class="text-sm font-medium leading-snug">{{ toast.message }}</div>
+      </div>
+    </transition>
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-tkuBlue text-white shadow-md sticky top-0 z-40">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- 左側主標題（已全面更改為 ET Classroom，無副標題小字） -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-center font-bold text-lg tracking-wider shadow-inner flex-shrink-0">
+            ET
+          </div>
+          <h1 class="text-base sm:text-xl font-bold tracking-tight">ET Classroom 教室與器材借用平台</h1>
+        </div>
+
+        <!-- 右上方醒目提醒文字與視角切換開關 -->
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 self-start lg:self-auto">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400/20 border border-amber-300/40 text-amber-100 text-xs sm:text-sm font-semibold">
+            <span>🪪</span>
+            <span>請攜帶本人學生證及出示借用紀錄</span>
+          </div>
+
+          <div class="flex items-center bg-tkuBlueDark/85 p-1 rounded-xl border border-white/15">
+            <button
+              type="button"
+              @click="currentRole = 'student'"
+              class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5"
+              :class="currentRole === 'student' ? 'bg-white text-tkuBlue shadow-sm' : 'text-sky-100 hover:text-white'"
+            >
+              <span>🎓</span>
+              <span>學生借用前台</span>
+            </button>
+            <button
+              type="button"
+              @click="handleAdminButtonClick"
+              class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 relative"
+              :class="currentRole === 'admin' ? 'bg-white text-tkuBlue shadow-sm' : 'text-sky-100 hover:text-white'"
+            >
+              <span>{{ isAdminAuthenticated ? '🛠️' : '🔒' }}</span>
+              <span>工頭管理後台</span>
+              <span
+                v-if="pendingCount > 0"
+                class="ml-1 inline-flex items-center justify-center px-1.5 py-0.5 text-[11px] font-bold leading-none rounded-full"
+                :class="currentRole === 'admin' ? 'bg-rose-500 text-white' : 'bg-amber-400 text-slate-900'"
+              >
+                {{ pendingCount }}
+              </span>
+            </button>
+            <button
+              v-if="isAdminAuthenticated && currentRole === 'admin'"
+              type="button"
+              @click="logoutAdmin"
+              class="ml-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/90 hover:bg-rose-600 text-white transition-all flex items-center gap-1"
+              title="登出並重新鎖定後台"
+            >
+              <span>登出後台</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- =====================================================================
+         視角 A：學生借用前台
+         ===================================================================== -->
+    <main v-if="currentRole === 'student'" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+      
+      <!-- 區塊一頂部導覽與分類篩選頁籤 -->
+      <section class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div class="flex items-center gap-2 text-tkuBlue font-bold text-base sm:text-lg">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-sky-100 text-tkuBlue text-xs font-bold">i</span>
+            <span>一站式借用</span>
+          </div>
+          <span class="text-xs font-medium text-slate-600 bg-slate-100 px-3 py-1 rounded-lg">
+            領件與歸還地點：<strong class="text-tkuBlue">文學館工頭室</strong>
+          </span>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="tab in studentTabs"
+            :key="tab.id"
+            type="button"
+            @click="activeStudentTab = tab.id"
+            class="px-4 py-2 rounded-xl text-sm font-medium transition-all border"
+            :class="activeStudentTab === tab.id
+              ? 'bg-tkuBlue text-white border-tkuBlue shadow-sm'
+              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
+      </section>
+
+      <!-- 一般／專業教室（共 8 間） -->
+      <section v-if="activeStudentTab === 'all' || activeStudentTab === 'general'" class="space-y-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+            <span class="w-1.5 h-5 rounded-full bg-tkuBlue"></span>
+            一般／專業教室（共 8 間）
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div
+            v-for="room in generalClassrooms"
+            :key="room.id"
+            @click="room.isOpen ? openApplyModal('一般教室', room.code + ' ' + room.name, room.code, room.capacity) : showToast('該教室目前暫停開放維護中，請選擇其他教室', 'warning')"
+            class="rounded-2xl p-4 border transition-all flex flex-col justify-between"
+            :class="room.isOpen
+              ? 'group bg-white border-slate-200 hover:border-tkuBlue hover:shadow-md cursor-pointer'
+              : 'bg-slate-100/80 border-slate-200/90 opacity-85 cursor-not-allowed'"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-50 text-tkuBlue border border-sky-200/70">
+                  {{ room.code }}
+                </span>
+                <span class="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                  {{ room.capacity }}人
+                </span>
+              </div>
+              <h3 class="font-bold text-slate-800 text-base transition-colors" :class="{ 'group-hover:text-tkuBlue': room.isOpen }">
+                {{ room.name }}
+              </h3>
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                <span v-if="twoHourLimitRooms.includes(room.code)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200/70">
+                  每次限借2小時
+                </span>
+                <span v-if="hasRoomRecurringRule(room.code)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/70">
+                  含固定排課
+                </span>
+              </div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span v-if="room.isOpen" class="text-emerald-600 font-medium flex items-center gap-1">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                開放申請中
+              </span>
+              <span v-else class="text-rose-600 font-medium flex items-center gap-1">
+                <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                暫停開放維護中
+              </span>
+              <span v-if="room.isOpen" class="text-tkuBlue font-semibold group-hover:translate-x-0.5 transition-transform">
+                立即申請 →
+              </span>
+              <span v-else class="text-slate-400 font-medium">暫停借用</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 區塊二：電腦教室（共 3 間：L102、L103、L105，不標示地點與冗餘副標題） -->
+      <section v-if="activeStudentTab === 'all' || activeStudentTab === 'computer'" class="space-y-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+            <span class="w-1.5 h-5 rounded-full bg-amber-500"></span>
+            電腦教室（L102、L103、L105）
+          </h2>
+        </div>
+
+        <div class="bg-amber-50 border-l-4 border-amber-500 rounded-r-2xl p-4 shadow-sm flex items-start gap-3">
+          <div class="text-amber-600 text-xl leading-none mt-0.5">⚠️</div>
+          <div class="text-sm text-amber-900 leading-relaxed">
+            <span class="font-bold">空間管制規範：</span>
+            電腦教室 L102、L103、L105 須經線上申請核准後方可使用，<span class="underline decoration-amber-500 decoration-2 font-bold">下課空檔嚴禁未經申請擅自進入</span>（監視器全天候錄影）。
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div
+            v-for="comp in computerClassrooms"
+            :key="comp.code"
+            @click="comp.isOpen ? openApplyModal('電腦教室', comp.code + ' 電腦教室', comp.code, comp.capacity) : showToast('該電腦教室目前暫停開放維護中', 'warning')"
+            class="rounded-2xl p-5 border transition-all flex flex-col justify-between"
+            :class="comp.isOpen
+              ? 'bg-white border-slate-200 hover:border-tkuBlue hover:shadow-md cursor-pointer group'
+              : 'bg-slate-100/80 border-slate-200/90 opacity-90 cursor-not-allowed'"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 text-white">
+                  {{ comp.code }}
+                </span>
+                <span v-if="comp.isOpen" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  開放申請中
+                </span>
+                <span v-else class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                  <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                  暫停開放維護中
+                </span>
+              </div>
+              <h3 class="font-bold text-slate-800 text-base" :class="{ 'group-hover:text-tkuBlue': comp.isOpen }">
+                {{ comp.code }} 電腦教室
+              </h3>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs">
+              <span class="text-slate-500">{{ comp.isOpen ? '核准後請持學生證領取鑰匙' : '暫停借用' }}</span>
+              <span v-if="comp.isOpen" class="text-tkuBlue font-semibold group-hover:translate-x-0.5 transition-transform">
+                線上申請 →
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 區塊三：專業攝影器材（僅顯示名稱，點擊進入前置閱讀須知 Step 1） -->
+      <section v-if="activeStudentTab === 'all' || activeStudentTab === 'camera'" class="space-y-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+            <span class="w-1.5 h-5 rounded-full bg-morandiBlue"></span>
+            專業攝影器材
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div
+            v-for="cam in proCameras"
+            :key="cam.id"
+            @click="openNoticeModal('專業攝影器材', cam.name)"
+            class="group bg-white rounded-2xl p-5 border border-slate-200 hover:border-tkuBlue hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-4"
+          >
+            <div class="flex items-center gap-4">
+              <div class="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center text-2xl flex-shrink-0">
+                {{ cam.icon }}
+              </div>
+              <h3 class="font-bold text-slate-800 text-base group-hover:text-tkuBlue transition-colors">{{ cam.name }}</h3>
+            </div>
+            <span class="px-3.5 py-2 rounded-xl bg-slate-100 group-hover:bg-tkuBlue group-hover:text-white text-slate-700 text-xs font-semibold transition-colors flex-shrink-0">
+              申請借用
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 區塊四：一般媒體器材（12 項常用設備，點擊按鈕進入前置閱讀須知 Step 1） -->
+      <section v-if="activeStudentTab === 'all' || activeStudentTab === 'media'" class="space-y-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+            <span class="w-1.5 h-5 rounded-full bg-teal-600"></span>
+            一般媒體器材
+          </h2>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-5">
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            <label
+              v-for="item in mediaEquipmentList"
+              :key="item"
+              class="flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer transition-all select-none"
+              :class="quickSelectedMedia.includes(item)
+                ? 'bg-sky-50/80 border-tkuBlue text-tkuBlue font-semibold shadow-sm'
+                : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100'"
+            >
+              <input
+                type="checkbox"
+                :value="item"
+                v-model="quickSelectedMedia"
+                class="w-4 h-4 rounded text-tkuBlue focus:ring-tkuBlue border-slate-300"
+              />
+              <span class="text-sm">{{ item }}</span>
+            </label>
+          </div>
+
+          <div v-if="quickSelectedMedia.includes('其他')" class="pt-1">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">請填寫「其他」器材名稱：</label>
+            <input
+              type="text"
+              v-model.trim="quickOtherMediaText"
+              placeholder="例如：HDMI 轉接頭、簡報筆..."
+              class="w-full sm:w-96 px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-tkuBlue"
+            />
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="text-xs text-slate-500">
+              已選擇 <span class="font-bold text-tkuBlue">{{ quickSelectedMedia.length }}</span> 項器材
+              <span v-if="quickSelectedMedia.length > 0">（{{ formatQuickMediaSummary() }}）</span>
+            </div>
+            <div class="flex items-center gap-2 self-end sm:self-auto">
+              <button
+                v-if="quickSelectedMedia.length > 0"
+                type="button"
+                @click="quickSelectedMedia = []; quickOtherMediaText = ''"
+                class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+              >
+                清除勾選
+              </button>
+              <button
+                type="button"
+                @click="openNoticeModal('一般媒體器材', '一般媒體器材')"
+                class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-tkuBlue hover:bg-tkuBlueDark shadow-sm transition-all flex items-center gap-1.5"
+              >
+                <span>填寫一般媒體器材申請單</span>
+                <span>→</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 我的最新借用（最近 5 筆）隱私查詢區塊 -->
+      <section class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div>
+            <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <span>🔍</span>
+              <span>我的最新借用（最近 5 筆）</span>
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              請輸入 9 碼學號查詢個人最近 5 筆進度
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <form @submit.prevent="executeStudentSearch" class="flex items-center gap-2">
+              <input
+                type="text"
+                v-model.trim="studentSearchInput"
+                maxlength="9"
+                placeholder="請輸入 9 碼學號"
+                class="px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-tkuBlue w-44 sm:w-52 font-mono"
+              />
+              <button
+                type="submit"
+                class="px-4 py-2 text-sm font-semibold text-white bg-tkuBlue hover:bg-tkuBlueDark rounded-xl shadow-sm transition-colors"
+              >
+                查詢
+              </button>
+              <button
+                v-if="queriedStudentId"
+                type="button"
+                @click="clearStudentSearch"
+                class="px-3 py-2 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+              >
+                清除
+              </button>
+            </form>
+            <button
+              type="button"
+              @click="quickFillTestId('413730001')"
+              class="px-3 py-2 text-xs font-semibold text-tkuBlue bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors"
+            >
+              帶入測試學號 413730001
+            </button>
+          </div>
+        </div>
+
+        <div v-if="!queriedStudentId" class="py-10 px-4 text-center bg-slate-50/80 rounded-xl border border-dashed border-slate-200 space-y-2">
+          <div class="text-2xl">🪪</div>
+          <div class="text-sm font-semibold text-slate-700">請輸入學號查詢個人借用進度</div>
+          <p class="text-xs text-slate-500 max-w-md mx-auto">
+            系統預設不公開全系借用名單。請輸入您的 9 碼學號（或點擊上方「帶入測試學號 413730001」）檢視最近 5 筆申請紀錄。
+          </p>
+        </div>
+
+        <div v-else class="space-y-3">
+          <div class="flex items-center justify-between text-xs bg-sky-50/70 px-3.5 py-2 rounded-xl border border-sky-100">
+            <span class="text-slate-700">
+              目前查詢學號：<strong class="font-mono text-tkuBlue">{{ queriedStudentId }}</strong>
+              <span v-if="queriedStudentName" class="ml-1 text-slate-600">（{{ queriedStudentName }}）</span>
+            </span>
+            <span class="text-slate-500">顯示本人最近 {{ personalRecentRequests.length }} 筆（上限 5 筆）</span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase bg-slate-50/70">
+                  <th class="py-3 px-3 rounded-tl-lg">申請編號</th>
+                  <th class="py-3 px-3">借用人 / 學號</th>
+                  <th class="py-3 px-3">類別</th>
+                  <th class="py-3 px-3">借用項目</th>
+                  <th class="py-3 px-3">預計人數</th>
+                  <th class="py-3 px-3">借用日期與時段</th>
+                  <th class="py-3 px-3 rounded-tr-lg">目前狀態</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-sm">
+                <tr v-for="req in personalRecentRequests" :key="req.id" class="hover:bg-slate-50/80 transition-colors">
+                  <td class="py-3 px-3 font-mono text-xs text-slate-500">{{ req.id }}</td>
+                  <td class="py-3 px-3 font-medium text-slate-800">
+                    {{ req.applicantName }} <span class="text-xs text-slate-500 font-normal font-mono">({{ req.studentId }})</span>
+                  </td>
+                  <td class="py-3 px-3">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-medium" :class="categoryBadgeClass(req.category)">
+                      {{ req.category }}
+                    </span>
+                  </td>
+                  <td class="py-3 px-3 font-medium text-slate-800">{{ req.itemName }}</td>
+                  <td class="py-3 px-3 text-xs text-slate-600">
+                    {{ req.expectedCount ? req.expectedCount + ' 人' : '—' }}
+                  </td>
+                  <td class="py-3 px-3 text-xs text-slate-600">{{ req.date }} · {{ req.timeSlot }}</td>
+                  <td class="py-3 px-3">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold" :class="statusBadgeClass(req.status)">
+                      {{ req.status }}
+                    </span>
+                    <p v-if="req.status === '已退件' && req.rejectReason" class="text-[11px] text-rose-600 mt-0.5">
+                      原因：{{ req.rejectReason }}
+                    </p>
+                  </td>
+                </tr>
+                <tr v-if="personalRecentRequests.length === 0">
+                  <td colspan="7" class="py-8 text-center text-sm text-slate-400">
+                    查無學號 <span class="font-mono font-semibold text-slate-600">{{ queriedStudentId }}</span> 的借用紀錄。
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- =====================================================================
+         視角 B：工頭管理後台
+         ===================================================================== -->
+    <main v-else class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      
+      <!-- 後台頂部工具列：匯出借用紀錄與登出 -->
+      <section class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+            <span>🛠️</span>
+            <span>工頭管理後台</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              已驗證登入
+            </span>
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            每次申請送出、核准、退件或歸還結案皆會自動記錄時間戳記，建議定期匯出備份以利學期盤點與交接。
+          </p>
+        </div>
+        <div class="flex items-center gap-2.5 self-start sm:self-auto">
+          <button
+            type="button"
+            @click="exportRecordsToCSV"
+            class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-all flex items-center gap-2"
+          >
+            <span>📥</span>
+            <span>匯出借用紀錄</span>
+          </button>
+          <button
+            type="button"
+            @click="logoutAdmin"
+            class="px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition-all"
+          >
+            登出後台
+          </button>
+        </div>
+      </section>
+
+      <!-- 頂部統計概覽與全 11 間教室即時控制面板 -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+          <div>
+            <span class="text-xs font-semibold text-morandiBlue uppercase tracking-wider">統一審核中心</span>
+            <h2 class="text-lg font-bold text-slate-800 mt-1">所有教室與器材單一總表</h2>
+            <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+              整合全系教室與器材申請，無需切換多個分頁即可完成簽核與本人親還點交。
+            </p>
+          </div>
+          <div class="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-slate-100 text-center">
+            <div class="bg-amber-50 rounded-xl p-2.5">
+              <div class="text-xl font-bold text-amber-600">{{ pendingCount }}</div>
+              <div class="text-[11px] font-medium text-amber-800">待審核</div>
+            </div>
+            <div class="bg-sky-50 rounded-xl p-2.5">
+              <div class="text-xl font-bold text-tkuBlue">{{ approvedCount }}</div>
+              <div class="text-[11px] font-medium text-sky-900">借用中</div>
+            </div>
+            <div class="bg-emerald-50 rounded-xl p-2.5">
+              <div class="text-xl font-bold text-emerald-600">{{ returnedCount }}</div>
+              <div class="text-[11px] font-medium text-emerald-800">已歸還</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 全教室即時開放狀態控制面板（共 11 間） -->
+        <div class="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div>
+              <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                <span>🏫</span>
+                <span>全教室即時開放狀態控制面板（共 11 間）</span>
+              </h3>
+              <p class="text-xs text-slate-500">一鍵切換「開放中／維護暫停」，學生前台狀態即時同步</p>
+            </div>
+            <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl self-start">
+              <button
+                type="button"
+                @click="adminRoomToggleTab = 'all'"
+                class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all"
+                :class="adminRoomToggleTab === 'all' ? 'bg-white text-tkuBlue shadow-sm' : 'text-slate-600'"
+              >
+                全部 (11)
+              </button>
+              <button
+                type="button"
+                @click="adminRoomToggleTab = 'general'"
+                class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all"
+                :class="adminRoomToggleTab === 'general' ? 'bg-white text-tkuBlue shadow-sm' : 'text-slate-600'"
+              >
+                一般教室 (8)
+              </button>
+              <button
+                type="button"
+                @click="adminRoomToggleTab = 'computer'"
+                class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all"
+                :class="adminRoomToggleTab === 'computer' ? 'bg-white text-tkuBlue shadow-sm' : 'text-slate-600'"
+              >
+                電腦教室 (3)
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
+            <div
+              v-for="room in displayedAdminControlRooms"
+              :key="room.code"
+              class="p-3 rounded-xl border transition-all flex items-center justify-between gap-2"
+              :class="room.isOpen ? 'bg-emerald-50/40 border-emerald-200' : 'bg-rose-50/50 border-rose-200'"
+            >
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-xs px-1.5 py-0.5 rounded bg-slate-800 text-white">{{ room.code }}</span>
+                  <span class="text-xs font-bold text-slate-800 truncate">{{ room.name }}</span>
+                </div>
+                <div class="text-[11px] font-medium mt-1" :class="room.isOpen ? 'text-emerald-700' : 'text-rose-700'">
+                  {{ room.isOpen ? '開放中' : '維護暫停' }}
+                </div>
+              </div>
+              <button
+                @click="toggleAnyRoom(room)"
+                type="button"
+                class="relative inline-flex h-5 w-10 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+                :class="room.isOpen ? 'bg-emerald-500' : 'bg-slate-300'"
+                :aria-checked="room.isOpen"
+              >
+                <span
+                  class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"
+                  :class="room.isOpen ? 'translate-x-5' : 'translate-x-0'"
+                ></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 常態固定課表封鎖設定 -->
+      <section class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div>
+            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <span>🗓️</span>
+              <span>常態固定課表封鎖設定</span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              設定每週固定排課時段後，學生於前台選擇對應日期時，節次下拉選單將自動反灰鎖定並標註「(課)」
+            </p>
+          </div>
+          <span class="text-xs font-semibold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200 self-start">
+            已啟用 {{ recurringRules.length }} 條規則
+          </span>
+        </div>
+
+        <form @submit.prevent="addRecurringRule" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 items-end">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">選擇教室</label>
+            <select v-model="newRuleForm.roomCode" class="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-tkuBlue">
+              <option v-for="r in allClassroomsList" :key="r.code" :value="r.code">
+                {{ r.code }} {{ r.name }}
+              </option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">每週星期</label>
+            <select v-model.number="newRuleForm.dayOfWeek" class="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-tkuBlue">
+              <option v-for="d in weekdayOptions" :key="d.value" :value="d.value">{{ d.label }}</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">起始節次</label>
+            <select v-model="newRuleForm.startPeriod" @change="handleNewRuleStartChange" class="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-tkuBlue">
+              <option v-for="p in periodOptions" :key="p.code" :value="p.code">第 {{ p.code }} 節 ({{ p.start }})</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">結束節次</label>
+            <select v-model="newRuleForm.endPeriod" class="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-tkuBlue">
+              <option
+                v-for="p in periodOptions"
+                :key="p.code"
+                :value="p.code"
+                :disabled="parseInt(p.code, 10) < parseInt(newRuleForm.startPeriod, 10)"
+              >
+                第 {{ p.code }} 節 ({{ p.end }})
+              </option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">封鎖標籤</label>
+            <input
+              type="text"
+              v-model.trim="newRuleForm.reason"
+              required
+              placeholder="例如：課"
+              class="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-tkuBlue"
+            />
+          </div>
+          <div>
+            <button
+              type="submit"
+              class="w-full px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-tkuBlue hover:bg-tkuBlueDark transition-colors shadow-sm"
+            >
+              + 新增常態封鎖
+            </button>
+          </div>
+        </form>
+
+        <div class="flex flex-wrap gap-2.5">
+          <div
+            v-for="rule in recurringRules"
+            :key="rule.id"
+            class="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs text-slate-800"
+          >
+            <span class="font-bold text-tkuBlue bg-white px-2 py-0.5 rounded border border-indigo-100">{{ rule.roomCode }}</span>
+            <span class="font-semibold text-indigo-900">{{ getWeekdayLabel(rule.dayOfWeek) }}</span>
+            <span class="font-mono text-slate-700">第 {{ rule.startPeriod }}~{{ rule.endPeriod }} 節</span>
+            <span class="text-slate-500">({{ rule.reason }})</span>
+            <button
+              type="button"
+              @click="removeRecurringRule(rule.id)"
+              class="ml-1 text-rose-500 hover:text-rose-700 font-bold px-1 rounded hover:bg-rose-100/70 transition-colors"
+              title="刪除此規則"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 統一審核與點交總表 -->
+      <section class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-semibold text-slate-500 mr-1">案件狀態：</span>
+            <button
+              v-for="st in ['全部', '待審核', '借用中', '已歸還', '已退件']"
+              :key="st"
+              type="button"
+              @click="adminStatusFilter = st"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
+              :class="adminStatusFilter === st
+                ? 'bg-tkuBlue text-white shadow-sm'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+            >
+              {{ st }}
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-semibold text-slate-500 mr-1">資源類別：</span>
+            <button
+              v-for="cat in ['全部類別', '一般教室', '電腦教室', '專業攝影器材', '一般媒體器材']"
+              :key="cat"
+              type="button"
+              @click="adminCategoryFilter = cat"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all border"
+              :class="adminCategoryFilter === cat
+                ? 'bg-slate-800 text-white border-slate-800'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
+            >
+              {{ cat }}
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500 bg-slate-50">
+                <th class="py-3.5 px-3 rounded-tl-xl whitespace-nowrap">借用人</th>
+                <th class="py-3.5 px-3 whitespace-nowrap">類別</th>
+                <th class="py-3.5 px-3">借用項目與用途</th>
+                <th class="py-3.5 px-3 whitespace-nowrap">預計人數</th>
+                <th class="py-3.5 px-3 whitespace-nowrap">借用時段</th>
+                <th class="py-3.5 px-3 whitespace-nowrap">目前狀態</th>
+                <th class="py-3.5 px-3 text-right rounded-tr-xl whitespace-nowrap">操作</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+              <tr v-for="req in filteredAdminRequests" :key="req.id" class="hover:bg-slate-50/90 transition-colors">
+                <td class="py-3.5 px-3 whitespace-nowrap">
+                  <div class="font-bold text-slate-800">{{ req.applicantName }}</div>
+                  <div class="text-xs font-mono text-slate-500">{{ req.studentId }}</div>
+                </td>
+                <td class="py-3.5 px-3 whitespace-nowrap">
+                  <span class="px-2.5 py-1 rounded-md text-xs font-semibold" :class="categoryBadgeClass(req.category)">
+                    {{ req.category }}
+                  </span>
+                </td>
+                <td class="py-3.5 px-3 max-w-xs">
+                  <div class="font-semibold text-slate-800">{{ req.itemName }}</div>
+                  <div class="text-xs text-slate-500 truncate" :title="req.purpose">用途：{{ req.purpose }}</div>
+                </td>
+                <td class="py-3.5 px-3 whitespace-nowrap text-xs font-medium text-slate-700">
+                  {{ req.expectedCount ? req.expectedCount + ' 人' : '—' }}
+                </td>
+                <td class="py-3.5 px-3 whitespace-nowrap text-xs text-slate-600">
+                  <div class="font-medium text-slate-800">{{ req.date }}</div>
+                  <div>{{ req.timeSlot }}</div>
+                </td>
+                <td class="py-3.5 px-3 whitespace-nowrap">
+                  <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold" :class="statusBadgeClass(req.status)">
+                    {{ req.status }}
+                  </span>
+                  <div v-if="req.status === '已退件' && req.rejectReason" class="text-[11px] text-rose-600 mt-1">
+                    {{ req.rejectReason }}
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 text-right whitespace-nowrap">
+                  <div v-if="req.status === '待審核'" class="inline-flex items-center gap-2">
+                    <button
+                      type="button"
+                      @click="approveRequest(req)"
+                      class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors"
+                    >
+                      ✓ 核准
+                    </button>
+                    <button
+                      type="button"
+                      @click="openRejectModal(req)"
+                      class="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs font-semibold transition-colors"
+                    >
+                      ✕ 退件
+                    </button>
+                  </div>
+
+                  <div v-else-if="req.status === '借用中'">
+                    <button
+                      type="button"
+                      @click="openReturnModal(req)"
+                      class="px-3.5 py-1.5 rounded-lg bg-tkuBlue hover:bg-tkuBlueDark text-white text-xs font-semibold shadow-sm transition-colors inline-flex items-center gap-1"
+                    >
+                      <span>🪪</span>
+                      <span>辦理歸還點交</span>
+                    </button>
+                  </div>
+
+                  <span v-else class="text-xs text-slate-400 font-medium">
+                    — 已結案 —
+                  </span>
+                </td>
+              </tr>
+
+              <tr v-if="filteredAdminRequests.length === 0">
+                <td colspan="7" class="py-10 text-center text-sm text-slate-400">
+                  目前篩選條件下沒有任何申請案件。
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- =====================================================================
+         Modal：工頭後台簡易登入鎖彈窗
+         ===================================================================== -->
+    <div v-if="adminLoginModal.show" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="bg-tkuBlue text-white px-6 py-4 flex items-center justify-between">
+          <h3 class="text-base font-bold flex items-center gap-2">
+            <span>🔒</span>
+            <span>工頭管理後台驗證</span>
+          </h3>
+          <button type="button" @click="closeAdminLoginModal" class="text-white/80 hover:text-white text-xl leading-none p-1">✕</button>
+        </div>
+
+        <form @submit.prevent="submitAdminLogin" class="p-6 space-y-4">
+          <div class="space-y-1">
+            <label class="block text-sm font-bold text-slate-700">請輸入工頭管理密碼</label>
+            <p class="text-xs text-slate-500">僅限授權工頭與系辦助教進入審核與管理教室狀態</p>
+          </div>
+
+          <div>
+            <input
+              type="password"
+              v-model="adminLoginModal.password"
+              ref="adminPasswordInput"
+              required
+              placeholder="請輸入密碼（預設：1234）"
+              class="w-full px-3.5 py-2.5 text-sm rounded-xl border focus:outline-none focus:ring-2 transition-colors font-mono tracking-widest"
+              :class="adminLoginModal.error ? 'border-rose-400 focus:ring-rose-500 bg-rose-50/40' : 'border-slate-300 focus:ring-tkuBlue'"
+            />
+            <p v-if="adminLoginModal.error" class="text-xs font-semibold text-rose-600 mt-1.5 flex items-center gap-1">
+              <span>✕</span>
+              <span>{{ adminLoginModal.error }}</span>
+            </p>
+          </div>
+
+          <div class="pt-1 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              @click="closeAdminLoginModal"
+              class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              class="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-tkuBlue hover:bg-tkuBlueDark shadow-sm transition-colors"
+            >
+              驗證並進入
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         Modal 0 (Step 1)：器材借用「強制前置閱讀須知與注意事項」視窗
+         ===================================================================== -->
+    <div v-if="noticeModal.show" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="bg-amber-600 text-white px-6 py-4 flex items-center justify-between">
+          <div>
+            <span class="text-xs text-amber-100 font-medium">步驟 1 / 2 · 借用須知</span>
+            <h3 class="text-lg font-bold">{{ noticeModal.title }}</h3>
+          </div>
+          <button type="button" @click="noticeModal.show = false" class="text-white/80 hover:text-white text-xl leading-none p-1">✕</button>
+        </div>
+
+        <div class="p-6 space-y-5">
+          <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-4 space-y-2.5">
+            <div class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+              <span>⚠️</span>
+              <span>請先詳閱以下借用規定：</span>
+            </div>
+            <ol class="list-decimal list-inside space-y-2 text-sm text-slate-800 leading-relaxed">
+              <li v-for="(line, idx) in noticeModal.rules" :key="idx" class="font-medium">
+                {{ line }}
+              </li>
+            </ol>
+          </div>
+
+          <label class="flex items-start gap-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none hover:bg-slate-100/70 transition-colors">
+            <input
+              type="checkbox"
+              v-model="noticeModal.agreed"
+              class="mt-0.5 w-4 h-4 rounded text-tkuBlue focus:ring-tkuBlue border-slate-300"
+            />
+            <span class="text-sm font-bold text-slate-800">
+              我已詳閱並同意以上借用須知
+            </span>
+          </label>
+
+          <div class="flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              @click="noticeModal.show = false"
+              class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              :disabled="!noticeModal.agreed"
+              @click="proceedFromNoticeToForm"
+              class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white transition-all shadow-sm"
+              :class="noticeModal.agreed
+                ? 'bg-tkuBlue hover:bg-tkuBlueDark cursor-pointer'
+                : 'bg-slate-300 cursor-not-allowed'"
+            >
+              下一步，填寫借用表單
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         Modal 1 (Step 2)：學生站內申請表單（教室與器材共用）
+         ===================================================================== -->
+    <div v-if="applyModal.show" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="bg-tkuBlue text-white px-6 py-4 flex items-center justify-between">
+          <div>
+            <span class="text-xs text-sky-200 font-medium">{{ applyModal.category }}</span>
+            <h3 class="text-lg font-bold">線上借用申請單</h3>
+          </div>
+          <button type="button" @click="applyModal.show = false" class="text-white/80 hover:text-white text-xl leading-none p-1">✕</button>
+        </div>
+
+        <form @submit.prevent="submitApplication" class="p-6 space-y-4">
+          <div v-if="applyModal.category !== '一般媒體器材'" class="bg-sky-50/80 border border-sky-200 rounded-xl p-3.5">
+            <div class="text-xs text-slate-500">欲借用空間／設備</div>
+            <div class="text-base font-bold text-tkuBlue mt-0.5">{{ applyModal.itemName }}</div>
+          </div>
+
+          <div v-else class="space-y-2">
+            <label class="block text-xs font-bold text-slate-700">勾選一般媒體器材（可複選多項）*</label>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+              <label
+                v-for="item in mediaEquipmentList"
+                :key="item"
+                class="flex items-center gap-2 text-xs p-1.5 rounded-lg hover:bg-white cursor-pointer"
+              >
+                <input type="checkbox" :value="item" v-model="applyModal.selectedMedia" class="rounded text-tkuBlue focus:ring-tkuBlue" />
+                <span>{{ item }}</span>
+              </label>
+            </div>
+            <input
+              v-if="applyModal.selectedMedia.includes('其他')"
+              type="text"
+              v-model.trim="applyModal.otherMediaText"
+              placeholder="請註明其他器材名稱..."
+              class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-tkuBlue"
+            />
+          </div>
+
+          <!-- 借用人姓名與 9 碼學號 -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">借用人姓名 *</label>
+              <input
+                type="text"
+                v-model.trim="applyModal.applicantName"
+                required
+                placeholder="請輸入真實姓名"
+                class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-tkuBlue"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">9 碼學號 *</label>
+              <input
+                type="text"
+                v-model.trim="applyModal.studentId"
+                maxlength="9"
+                required
+                placeholder="例如：413730001"
+                class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-tkuBlue font-mono"
+              />
+            </div>
+          </div>
+
+          <!-- 若為借用教室，新增必填「預計借用人數」欄位 -->
+          <div v-if="isClassroomCategory(applyModal.category)">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">
+              預計借用人數 *
+              <span v-if="applyModal.roomCapacity" class="text-slate-400 font-normal">（建議上限 {{ applyModal.roomCapacity }} 人）</span>
+            </label>
+            <input
+              type="number"
+              v-model.number="applyModal.expectedCount"
+              min="1"
+              :max="applyModal.roomCapacity || 100"
+              required
+              placeholder="請輸入人數"
+              class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-tkuBlue"
+            />
+          </div>
+
+          <!-- 借用日期與並排下拉節次選單（無紫色提醒框） -->
+          <div class="space-y-3">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-xs font-semibold text-slate-700">借用日期 *</label>
+                <span v-if="applyModal.roomCode" class="text-[11px] font-medium text-slate-500">
+                  所選日期為：<strong class="text-tkuBlue">{{ selectedDateWeekdayLabel }}</strong>
+                </span>
+              </div>
+              <input
+                type="date"
+                v-model="applyModal.date"
+                @change="validateSelectedPeriodsAgainstRules"
+                required
+                class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-tkuBlue"
+              />
+            </div>
+
+            <!-- L108、L109、L111 兩小時上限精簡提示 -->
+            <div v-if="twoHourLimitRooms.includes(applyModal.roomCode)" class="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">
+              本教室每次限借 2 小時（無人借用可續借，每日上限 4 小時）
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">起始節次 *</label>
+                <select
+                  v-model="applyModal.startPeriod"
+                  @change="handleStartPeriodChange"
+                  class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-tkuBlue"
+                >
+                  <option
+                    v-for="p in periodOptions"
+                    :key="p.code"
+                    :value="p.code"
+                    :disabled="isPeriodUnavailable(p.code)"
+                  >
+                    {{ p.code }} {{ p.start }}-{{ p.end }}{{ getPeriodStatusLabel(p.code) }}
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">結束節次 *</label>
+                <select
+                  v-model="applyModal.endPeriod"
+                  class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-tkuBlue"
+                >
+                  <option
+                    v-for="p in periodOptions"
+                    :key="p.code"
+                    :value="p.code"
+                    :disabled="isEndPeriodDisabled(p.code)"
+                  >
+                    {{ p.code }} {{ p.start }}-{{ p.end }}{{ getPeriodStatusLabel(p.code) }}
+                  </option>
+                </select>
+              </div>
+            </div>
+            <div class="text-xs text-tkuBlue font-medium bg-sky-50/70 px-3 py-1.5 rounded-lg border border-sky-100">
+              預計借用時段：<span class="font-bold">{{ formattedSelectedPeriods }}</span>
+            </div>
+          </div>
+
+          <!-- 用途說明 -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">用途說明 *</label>
+            <input
+              type="text"
+              v-model.trim="applyModal.purpose"
+              required
+              placeholder="例如：數位媒體製作期末專題拍攝"
+              class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-tkuBlue"
+            />
+          </div>
+
+          <!-- 最終確認切結勾選框 -->
+          <div class="bg-rose-50/90 border border-rose-200 rounded-xl p-3.5">
+            <label class="flex items-start gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                v-model="applyModal.agreedTerms"
+                class="mt-1 w-4 h-4 rounded text-rose-600 focus:ring-rose-500 border-rose-300"
+              />
+              <span class="text-xs text-rose-950 leading-relaxed font-medium">
+                我已詳閱並同意：教室鑰匙與器材限<strong class="text-rose-700 underline">【借用人本人】</strong>持學生證至文學館工頭室親自領取與點交歸還；若委託他人代還導致遺失或損壞，由原借用人負全額賠償責任。
+              </span>
+            </label>
+          </div>
+
+          <div class="pt-2 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              @click="applyModal.show = false"
+              class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              :disabled="!applyModal.agreedTerms"
+              class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white transition-all shadow-sm"
+              :class="applyModal.agreedTerms
+                ? 'bg-tkuBlue hover:bg-tkuBlueDark cursor-pointer'
+                : 'bg-slate-300 cursor-not-allowed'"
+            >
+              {{ !applyModal.agreedTerms ? '請先勾選上方切結規定' : '確認送出申請' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         Modal 2：工頭臨櫃「本人親還」核對結案視窗
+         ===================================================================== -->
+    <div v-if="returnModal.show && returnModal.target" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="bg-slate-800 text-white px-6 py-4 flex items-center justify-between">
+          <h3 class="text-base font-bold flex items-center gap-2">
+            <span>🪪</span>
+            <span>臨櫃歸還點交與本人身分核對</span>
+          </h3>
+          <button type="button" @click="returnModal.show = false" class="text-white/70 hover:text-white text-lg">✕</button>
+        </div>
+
+        <div class="p-6 space-y-4">
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center space-y-1">
+            <div class="text-xs font-semibold text-amber-800">請務必核對現場歸還者之學生證</div>
+            <div class="text-2xl font-extrabold text-slate-900 tracking-wide pt-1">
+              {{ returnModal.target.applicantName }}
+            </div>
+            <div class="text-base font-mono font-bold text-tkuBlue">
+              學號：{{ returnModal.target.studentId }}
+            </div>
+          </div>
+
+          <div class="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
+            <div><span class="font-semibold">歸還項目：</span>{{ returnModal.target.itemName }}</div>
+            <div><span class="font-semibold">借用時段：</span>{{ returnModal.target.date }} ({{ returnModal.target.timeSlot }})</div>
+          </div>
+
+          <label class="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              v-model="returnModal.verifiedOwner"
+              class="mt-0.5 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-emerald-300"
+            />
+            <span class="text-xs font-bold text-emerald-950 leading-relaxed">
+              已當面核對學生證，確認為本人親還無誤
+            </span>
+          </label>
+
+          <div class="pt-2 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              @click="returnModal.show = false"
+              class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              :disabled="!returnModal.verifiedOwner"
+              @click="confirmReturnComplete"
+              class="px-5 py-2 rounded-xl text-sm font-semibold text-white transition-all"
+              :class="returnModal.verifiedOwner
+                ? 'bg-emerald-600 hover:bg-emerald-700 cursor-pointer shadow-sm'
+                : 'bg-slate-300 cursor-not-allowed'"
+            >
+              確認結案
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         Modal 3：工頭退件原因視窗
+         ===================================================================== -->
+    <div v-if="rejectModal.show && rejectModal.target" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="bg-rose-600 text-white px-6 py-4 flex items-center justify-between">
+          <h3 class="text-base font-bold">退回借用申請（{{ rejectModal.target.id }}）</h3>
+          <button type="button" @click="rejectModal.show = false" class="text-white/80 hover:text-white text-lg">✕</button>
+        </div>
+
+        <div class="p-6 space-y-4">
+          <p class="text-xs text-slate-600">
+            申請人：<span class="font-bold text-slate-800">{{ rejectModal.target.applicantName }}</span> · 項目：<span class="font-bold text-slate-800">{{ rejectModal.target.itemName }}</span>
+          </p>
+
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-slate-700">快速選擇退件原因：</label>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="preset in ['時段衝突', '未依規定提前申請', '用途不符']"
+                :key="preset"
+                type="button"
+                @click="rejectModal.reason = preset"
+                class="px-3 py-1.5 rounded-lg text-xs border transition-colors"
+                :class="rejectModal.reason === preset ? 'bg-rose-50 border-rose-400 text-rose-700 font-semibold' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+              >
+                {{ preset }}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">退件說明 *</label>
+            <input
+              type="text"
+              v-model.trim="rejectModal.reason"
+              placeholder="請輸入或點選退件原因..."
+              class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            />
+          </div>
+
+          <div class="pt-2 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              @click="rejectModal.show = false"
+              class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              :disabled="!rejectModal.reason"
+              @click="confirmReject"
+              class="px-5 py-2 rounded-xl text-sm font-semibold text-white transition-all"
+              :class="rejectModal.reason ? 'bg-rose-600 hover:bg-rose-700 cursor-pointer' : 'bg-slate-300 cursor-not-allowed'"
+            >
+              確認退件
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 頁尾 -->
+    <footer class="bg-white border-t border-slate-200 mt-12 py-5 text-center text-xs text-slate-500">
+      淡江大學教育科技學系 · ET Classroom 教室與器材借用平台
+    </footer>
+  </div>
+
+  <script>
+    const { createApp, ref, computed, nextTick } = Vue;
+
+    createApp({
+      setup() {
+        // 當前視角：'student' 或 'admin'
+        const currentRole = ref('student');
+
+        // 工頭後台簡易登入鎖狀態（預設密碼：1234）
+        const isAdminAuthenticated = ref(false);
+        const adminPasswordInput = ref(null);
+        const adminLoginModal = ref({
+          show: false,
+          password: '',
+          error: ''
+        });
+
+        const handleAdminButtonClick = async () => {
+          if (isAdminAuthenticated.value) {
+            currentRole.value = 'admin';
+            return;
+          }
+          adminLoginModal.value = { show: true, password: '', error: '' };
+          await nextTick();
+          if (adminPasswordInput.value) {
+            adminPasswordInput.value.focus();
+          }
+        };
+
+        const closeAdminLoginModal = () => {
+          adminLoginModal.value.show = false;
+          adminLoginModal.value.password = '';
+          adminLoginModal.value.error = '';
+        };
+
+        const submitAdminLogin = () => {
+          if (adminLoginModal.value.password === '1234') {
+            isAdminAuthenticated.value = true;
+            currentRole.value = 'admin';
+            closeAdminLoginModal();
+            showToast('驗證成功，歡迎進入工頭管理後台！', 'success');
+          } else {
+            adminLoginModal.value.error = '密碼錯誤，請重新輸入！';
+          }
+        };
+
+        const logoutAdmin = () => {
+          isAdminAuthenticated.value = false;
+          currentRole.value = 'student';
+          showToast('已登出工頭管理後台並重新鎖定', 'warning');
+        };
+
+        // 取得當前系統時間字串（格式：YYYY-MM-DD HH:mm）
+        const getCurrentTimestamp = () => {
+          const now = new Date();
+          const yyyy = now.getFullYear();
+          const mm = String(now.getMonth() + 1).padStart(2, '0');
+          const dd = String(now.getDate()).padStart(2, '0');
+          const hh = String(now.getHours()).padStart(2, '0');
+          const min = String(now.getMinutes()).padStart(2, '0');
+          return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+        };
+
+        // 學生前台分類頁籤
+        const studentTabs = [
+          { id: 'all', label: '全部資源' },
+          { id: 'general', label: '一般教室' },
+          { id: 'computer', label: '電腦教室' },
+          { id: 'camera', label: '專業攝影器材' },
+          { id: 'media', label: '一般媒體器材' }
+        ];
+        const activeStudentTab = ref('all');
+
+        // 限制每次最多借用 2 小時（2 節）的教室清單
+        const twoHourLimitRooms = ['L108', 'L109', 'L111'];
+
+        // 一般／專業教室（共 8 間）
+        const generalClassrooms = ref([
+          { id: 'L108', code: 'L108', name: '數位錄音室B', capacity: 2, isOpen: true },
+          { id: 'L109', code: 'L109', name: '數位錄音室A', capacity: 2, isOpen: true },
+          { id: 'L111', code: 'L111', name: '影棚', capacity: 10, isOpen: true },
+          { id: 'L110', code: 'L110', name: '教室', capacity: 70, isOpen: true },
+          { id: 'ED202', code: 'ED202', name: '專題製作企劃室', capacity: 15, isOpen: true },
+          { id: 'ED204', code: 'ED204', name: '研究生教室', capacity: 20, isOpen: true },
+          { id: 'ED205', code: 'ED205', name: '多功能研討室', capacity: 8, isOpen: true },
+          { id: 'L203', code: 'L203', name: '體感互動與行動學習研究室', capacity: 20, isOpen: true }
+        ]);
+
+        // 電腦教室（共 3 間：L102、L103、L105）
+        const computerClassrooms = ref([
+          { code: 'L102', name: '電腦教室', capacity: 50, isOpen: true },
+          { code: 'L103', name: '電腦教室', capacity: 50, isOpen: false },
+          { code: 'L105', name: '電腦教室', capacity: 50, isOpen: true }
+        ]);
+
+        const allClassroomsList = computed(() => [
+          ...generalClassrooms.value,
+          ...computerClassrooms.value
+        ]);
+
+        const adminRoomToggleTab = ref('all');
+        const displayedAdminControlRooms = computed(() => {
+          if (adminRoomToggleTab.value === 'general') return generalClassrooms.value;
+          if (adminRoomToggleTab.value === 'computer') return computerClassrooms.value;
+          return allClassroomsList.value;
+        });
+
+        // 專業攝影器材（2 項）
+        const proCameras = ref([
+          { id: 'dslr', name: '單眼相機借用', icon: '📷' },
+          { id: 'dv', name: 'DV攝影機借用', icon: '🎥' }
+        ]);
+
+        // 一般媒體器材（12 項）
+        const mediaEquipmentList = [
+          '筆電',
+          '腳架',
+          '繪圖板',
+          'VR頭盔',
+          '360相機',
+          '平板 iPad',
+          '平板充電組',
+          '手機穩定器',
+          '普通延長線',
+          '捲筒延長線',
+          '無線麥克風',
+          '其他'
+        ];
+        const quickSelectedMedia = ref([]);
+        const quickOtherMediaText = ref('');
+
+        // 器材借用須知內容
+        const equipmentNoticeRules = {
+          media: [
+            '借用期限：一天，今天借明天還（除特殊器材）。',
+            '逾期罰款：50元/天。',
+            '借用請檢查器材是否良好，若歸還有損壞請照價賠償。',
+            '填單前先告知工頭。'
+          ],
+          dslr: [
+            '借用期限：一天，今天借明天還（除特殊器材）。',
+            '逾期罰款：50元/天。',
+            '借用請檢查器材是否良好，若歸還有損壞請照價賠償。',
+            '修習「攝影與視覺傳達」需以小組為單位借用，一組限借用一台，當日下課後歸還。',
+            '週五借用者需於週五當日晚上七點前歸還，不出借週末。',
+            '填單前先告知工頭、需押證件。'
+          ],
+          dv: [
+            '借用期限：一天，今天借明天還（除特殊器材）。',
+            '逾期罰款：50元/天。',
+            '借用請檢查器材是否良好，若歸還有損壞請照價賠償。',
+            '填單前先告知工頭。'
+          ]
+        };
+
+        // Step 1：強制前置閱讀須知 Modal
+        const noticeModal = ref({
+          show: false,
+          category: '',
+          itemName: '',
+          title: '',
+          rules: [],
+          agreed: false
+        });
+
+        const openNoticeModal = (category, itemName) => {
+          let rules = equipmentNoticeRules.media;
+          let title = '一般媒體器材注意事項';
+          if (itemName === '單眼相機借用') {
+            rules = equipmentNoticeRules.dslr;
+            title = '單眼相機注意事項';
+          } else if (itemName === 'DV攝影機借用') {
+            rules = equipmentNoticeRules.dv;
+            title = 'DV攝影機注意事項';
+          }
+          noticeModal.value = {
+            show: true,
+            category,
+            itemName,
+            title,
+            rules,
+            agreed: false
+          };
+        };
+
+        const proceedFromNoticeToForm = () => {
+          if (!noticeModal.value.agreed) return;
+          const { category, itemName } = noticeModal.value;
+          noticeModal.value.show = false;
+
+          if (category === '一般媒體器材') {
+            openMediaModalFromQuick();
+          } else {
+            openApplyModal(category, itemName, '', null);
+          }
+        };
+
+        // 01～10 節課時間表
+        const periodOptions = [
+          { code: '01', start: '08:10', end: '09:00' },
+          { code: '02', start: '09:10', end: '10:00' },
+          { code: '03', start: '10:10', end: '11:00' },
+          { code: '04', start: '11:10', end: '12:00' },
+          { code: '05', start: '12:10', end: '13:00' },
+          { code: '06', start: '13:10', end: '14:00' },
+          { code: '07', start: '14:10', end: '15:00' },
+          { code: '08', start: '15:10', end: '16:00' },
+          { code: '09', start: '16:10', end: '17:00' },
+          { code: '10', start: '17:10', end: '18:00' }
+        ];
+
+        const weekdayOptions = [
+          { value: 1, label: '每週一' },
+          { value: 2, label: '每週二' },
+          { value: 3, label: '每週三' },
+          { value: 4, label: '每週四' },
+          { value: 5, label: '每週五' },
+          { value: 6, label: '每週六' },
+          { value: 0, label: '每週日' }
+        ];
+
+        const getWeekdayLabel = (dayVal) => {
+          const found = weekdayOptions.find(w => w.value === dayVal);
+          return found ? found.label : '';
+        };
+
+        // 常態固定課表封鎖規則（預設內建：L110 每週一 第 03~04 節 課）
+        const recurringRules = ref([
+          {
+            id: 'RULE-1',
+            roomCode: 'L110',
+            dayOfWeek: 1,
+            startPeriod: '03',
+            endPeriod: '04',
+            reason: '課'
+          }
+        ]);
+
+        const newRuleForm = ref({
+          roomCode: 'L110',
+          dayOfWeek: 1,
+          startPeriod: '03',
+          endPeriod: '04',
+          reason: '課'
+        });
+
+        const handleNewRuleStartChange = () => {
+          if (parseInt(newRuleForm.value.endPeriod, 10) < parseInt(newRuleForm.value.startPeriod, 10)) {
+            newRuleForm.value.endPeriod = newRuleForm.value.startPeriod;
+          }
+        };
+
+        const addRecurringRule = () => {
+          if (!newRuleForm.value.reason) return;
+          recurringRules.value.push({
+            id: 'RULE-' + Date.now(),
+            roomCode: newRuleForm.value.roomCode,
+            dayOfWeek: newRuleForm.value.dayOfWeek,
+            startPeriod: newRuleForm.value.startPeriod,
+            endPeriod: newRuleForm.value.endPeriod,
+            reason: newRuleForm.value.reason
+          });
+          showToast(
+            `已新增常態封鎖：${newRuleForm.value.roomCode} ${getWeekdayLabel(newRuleForm.value.dayOfWeek)} 第${newRuleForm.value.startPeriod}~${newRuleForm.value.endPeriod}節`,
+            'success'
+          );
+        };
+
+        const removeRecurringRule = (ruleId) => {
+          recurringRules.value = recurringRules.value.filter(r => r.id !== ruleId);
+          showToast('已移除該常態封鎖規則', 'warning');
+        };
+
+        const hasRoomRecurringRule = (roomCode) => {
+          return recurringRules.value.some(r => r.roomCode === roomCode);
+        };
+
+        // 日期計算輔助函式
+        const formatDateStr = (d) => {
+          const yyyy = d.getFullYear();
+          const mm = String(d.getMonth() + 1).padStart(2, '0');
+          const dd = String(d.getDate()).padStart(2, '0');
+          return `${yyyy}-${mm}-${dd}`;
+        };
+
+        const getNextMondayDate = () => {
+          const d = new Date();
+          const day = d.getDay();
+          const diff = (1 + 7 - day) % 7 || 7;
+          d.setDate(d.getDate() + diff);
+          return d;
+        };
+
+        const nextMondayDate = getNextMondayDate();
+        const nextMondayStr = formatDateStr(nextMondayDate);
+
+        const nextTuesdayDate = new Date(nextMondayDate);
+        nextTuesdayDate.setDate(nextMondayDate.getDate() + 1);
+        const nextTuesdayStr = formatDateStr(nextTuesdayDate);
+
+        const nextWednesdayDate = new Date(nextMondayDate);
+        nextWednesdayDate.setDate(nextMondayDate.getDate() + 2);
+        const nextWednesdayStr = formatDateStr(nextWednesdayDate);
+
+        const lastFridayDate = new Date(nextMondayDate);
+        lastFridayDate.setDate(nextMondayDate.getDate() - 3);
+        const lastFridayStr = formatDateStr(lastFridayDate);
+
+        // 預設 4 筆擬真測試資料（含 createdAt 與 updatedAt 時間戳記）
+        const requests = ref([
+          {
+            id: 'REQ-202601',
+            createdAt: `${lastFridayStr} 10:15`,
+            updatedAt: `${lastFridayStr} 11:02`,
+            applicantName: '王小明',
+            studentId: '413730001',
+            category: '一般教室',
+            itemName: 'L110 教室',
+            expectedCount: 45,
+            date: nextMondayStr,
+            timeSlot: '第06~07節 (13:10-15:00)',
+            purpose: '教學科技專題發表會排練',
+            status: '借用中',
+            rejectReason: ''
+          },
+          {
+            id: 'REQ-202602',
+            createdAt: `${lastFridayStr} 13:20`,
+            updatedAt: `${lastFridayStr} 13:20`,
+            applicantName: '張雅婷',
+            studentId: '413730002',
+            category: '電腦教室',
+            itemName: 'L102 電腦教室',
+            expectedCount: 30,
+            date: nextTuesdayStr,
+            timeSlot: '第03~04節 (10:10-12:00)',
+            purpose: '互動媒體設計專題小組討論與實作',
+            status: '待審核',
+            rejectReason: ''
+          },
+          {
+            id: 'REQ-202603',
+            createdAt: `${lastFridayStr} 14:45`,
+            updatedAt: `${lastFridayStr} 14:45`,
+            applicantName: '王小明',
+            studentId: '413730001',
+            category: '專業攝影器材',
+            itemName: '單眼相機借用',
+            expectedCount: null,
+            date: nextWednesdayStr,
+            timeSlot: '第01~04節 (08:10-12:00)',
+            purpose: '攝影與視覺傳達外拍作業',
+            status: '待審核',
+            rejectReason: ''
+          },
+          {
+            id: 'REQ-202604',
+            createdAt: `${lastFridayStr} 09:05`,
+            updatedAt: `${lastFridayStr} 16:30`,
+            applicantName: '林宥嘉',
+            studentId: '413730003',
+            category: '一般媒體器材',
+            itemName: '筆電、無線麥克風',
+            expectedCount: null,
+            date: lastFridayStr,
+            timeSlot: '第05~06節 (12:10-14:00)',
+            purpose: '畢業專題腳本討論',
+            status: '已歸還',
+            rejectReason: ''
+          }
+        ]);
+
+        // 學生前台個人進度查詢
+        const studentSearchInput = ref('');
+        const queriedStudentId = ref('');
+
+        const executeStudentSearch = () => {
+          if (!studentSearchInput.value) {
+            showToast('請先輸入 9 碼學號再進行查詢', 'warning');
+            return;
+          }
+          queriedStudentId.value = studentSearchInput.value.trim();
+        };
+
+        const quickFillTestId = (testId) => {
+          studentSearchInput.value = testId;
+          queriedStudentId.value = testId;
+          showToast(`已帶入測試學號 ${testId}`, 'success');
+        };
+
+        const clearStudentSearch = () => {
+          studentSearchInput.value = '';
+          queriedStudentId.value = '';
+        };
+
+        const personalRecentRequests = computed(() => {
+          if (!queriedStudentId.value) return [];
+          return requests.value
+            .filter(r => r.studentId.toLowerCase() === queriedStudentId.value.toLowerCase())
+            .slice(0, 5);
+        });
+
+        const queriedStudentName = computed(() => {
+          const found = personalRecentRequests.value[0];
+          return found ? found.applicantName : '';
+        });
+
+        // 工頭後台篩選狀態
+        const adminStatusFilter = ref('全部');
+        const adminCategoryFilter = ref('全部類別');
+        const filteredAdminRequests = computed(() => {
+          return requests.value.filter(r => {
+            const matchStatus = adminStatusFilter.value === '全部' || r.status === adminStatusFilter.value;
+            const matchCat = adminCategoryFilter.value === '全部類別' || r.category === adminCategoryFilter.value;
+            return matchStatus && matchCat;
+          });
+        });
+
+        const pendingCount = computed(() => requests.value.filter(r => r.status === '待審核').length);
+        const approvedCount = computed(() => requests.value.filter(r => r.status === '借用中').length);
+        const returnedCount = computed(() => requests.value.filter(r => r.status === '已歸還').length);
+
+        // Toast 提示系統
+        const toast = ref({ show: false, message: '', type: 'success' });
+        let toastTimer = null;
+        const showToast = (message, type = 'success') => {
+          toast.value = { show: true, message, type };
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            toast.value.show = false;
+          }, 3500);
+        };
+
+        const isClassroomCategory = (cat) => {
+          return cat === '一般教室' || cat === '電腦教室';
+        };
+
+        // 申請表單 Modal 狀態
+        const applyModal = ref({
+          show: false,
+          category: '',
+          roomCode: '',
+          roomCapacity: null,
+          itemName: '',
+          selectedMedia: [],
+          otherMediaText: '',
+          applicantName: '',
+          studentId: '',
+          expectedCount: 1,
+          date: nextMondayStr,
+          startPeriod: '01',
+          endPeriod: '02',
+          purpose: '',
+          agreedTerms: false
+        });
+
+        const selectedDateDayOfWeek = computed(() => {
+          if (!applyModal.value.date) return -1;
+          const parts = applyModal.value.date.split('-');
+          if (parts.length !== 3) return -1;
+          const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+          return d.getDay();
+        });
+
+        const selectedDateWeekdayLabel = computed(() => {
+          return getWeekdayLabel(selectedDateDayOfWeek.value);
+        });
+
+        const blockedPeriodsInfoForSelectedDate = computed(() => {
+          if (!applyModal.value.roomCode || selectedDateDayOfWeek.value === -1) return [];
+          const matchingRules = recurringRules.value.filter(
+            r => r.roomCode === applyModal.value.roomCode && r.dayOfWeek === selectedDateDayOfWeek.value
+          );
+          const list = [];
+          matchingRules.forEach(rule => {
+            const s = parseInt(rule.startPeriod, 10);
+            const e = parseInt(rule.endPeriod, 10);
+            for (let i = s; i <= e; i++) {
+              const codeStr = String(i).padStart(2, '0');
+              if (!list.some(item => item.code === codeStr)) {
+                list.push({ code: codeStr, reason: rule.reason });
+              }
+            }
+          });
+          return list;
+        });
+
+        const isPeriodCourseBlocked = (periodCode) => {
+          return blockedPeriodsInfoForSelectedDate.value.some(b => b.code === periodCode);
+        };
+
+        const isPeriodBooked = (periodCode) => {
+          if (!applyModal.value.roomCode || !applyModal.value.date) return false;
+          const targetNum = parseInt(periodCode, 10);
+
+          return requests.value.some(req => {
+            if (req.status !== '待審核' && req.status !== '借用中') return false;
+            if (req.date !== applyModal.value.date) return false;
+            if (!req.itemName.startsWith(applyModal.value.roomCode + ' ')) return false;
+
+            const rangeMatch = req.timeSlot.match(/第(\d{2})~(\d{2})節/);
+            if (rangeMatch) {
+              const s = parseInt(rangeMatch[1], 10);
+              const e = parseInt(rangeMatch[2], 10);
+              return targetNum >= s && targetNum <= e;
+            }
+            const singleMatch = req.timeSlot.match(/第(\d{2})節/);
+            if (singleMatch) {
+              return targetNum === parseInt(singleMatch[1], 10);
+            }
+            return false;
+          });
+        };
+
+        const isPeriodUnavailable = (periodCode) => {
+          return isPeriodCourseBlocked(periodCode) || isPeriodBooked(periodCode);
+        };
+
+        const getPeriodStatusLabel = (periodCode) => {
+          if (isPeriodCourseBlocked(periodCode)) return ' (課)';
+          if (isPeriodBooked(periodCode)) return ' (已借用)';
+          return '';
+        };
+
+        // 綜合判斷結束節次是否停用（包含 L108、L109、L111 最多只能借 2 小時 / 2 節防呆鎖定）
+        const isEndPeriodDisabled = (periodCode) => {
+          const startNum = parseInt(applyModal.value.startPeriod, 10);
+          const targetNum = parseInt(periodCode, 10);
+          if (targetNum < startNum) return true;
+
+          // L108、L109、L111 兩小時上限：結束節次最多只能為起始節次 + 1
+          if (twoHourLimitRooms.includes(applyModal.value.roomCode) && targetNum > startNum + 1) {
+            return true;
+          }
+
+          for (let i = startNum; i <= targetNum; i++) {
+            const codeStr = String(i).padStart(2, '0');
+            if (isPeriodUnavailable(codeStr)) return true;
+          }
+          return false;
+        };
+
+        const validateSelectedPeriodsAgainstRules = () => {
+          if (isPeriodUnavailable(applyModal.value.startPeriod) || isEndPeriodDisabled(applyModal.value.endPeriod)) {
+            const firstAvailable = periodOptions.find(p => !isPeriodUnavailable(p.code));
+            if (firstAvailable) {
+              applyModal.value.startPeriod = firstAvailable.code;
+              applyModal.value.endPeriod = firstAvailable.code;
+            }
+          }
+        };
+
+        const handleStartPeriodChange = () => {
+          const s = parseInt(applyModal.value.startPeriod, 10);
+          let e = parseInt(applyModal.value.endPeriod, 10);
+
+          if (e < s) {
+            e = s;
+          }
+          // L108、L109、L111 自動限制結束節次不超過 s + 1
+          if (twoHourLimitRooms.includes(applyModal.value.roomCode) && e > s + 1) {
+            e = s + 1;
+            showToast('本教室每次限借 2 小時，已自動調整結束節次', 'warning');
+          }
+          for (let i = s; i <= e; i++) {
+            const codeStr = String(i).padStart(2, '0');
+            if (isPeriodUnavailable(codeStr)) {
+              e = Math.max(s, i - 1);
+              showToast('所選區間包含不可借時段，已自動調整結束節次', 'warning');
+              break;
+            }
+          }
+          applyModal.value.endPeriod = String(e).padStart(2, '0');
+        };
+
+        const formattedSelectedPeriods = computed(() => {
+          const startObj = periodOptions.find(p => p.code === applyModal.value.startPeriod);
+          const endObj = periodOptions.find(p => p.code === applyModal.value.endPeriod);
+          if (!startObj || !endObj) return '';
+          if (startObj.code === endObj.code) {
+            return `第${startObj.code}節 (${startObj.start}-${startObj.end})`;
+          }
+          return `第${startObj.code}~${endObj.code}節 (${startObj.start}-${endObj.end})`;
+        });
+
+        const openApplyModal = (category, itemName, roomCode = '', roomCapacity = null) => {
+          applyModal.value = {
+            show: true,
+            category,
+            roomCode,
+            roomCapacity,
+            itemName,
+            selectedMedia: [],
+            otherMediaText: '',
+            applicantName: '',
+            studentId: '',
+            expectedCount: isClassroomCategory(category) ? 1 : null,
+            date: nextMondayStr,
+            startPeriod: '01',
+            endPeriod: '02',
+            purpose: '',
+            agreedTerms: false
+          };
+          validateSelectedPeriodsAgainstRules();
+        };
+
+        const formatQuickMediaSummary = () => {
+          return quickSelectedMedia.value.map(i => {
+            if (i === '其他' && quickOtherMediaText.value.trim()) {
+              return `其他(${quickOtherMediaText.value.trim()})`;
+            }
+            return i;
+          }).join('、');
+        };
+
+        const openMediaModalFromQuick = () => {
+          applyModal.value = {
+            show: true,
+            category: '一般媒體器材',
+            roomCode: '',
+            roomCapacity: null,
+            itemName: '',
+            selectedMedia: quickSelectedMedia.value.length > 0 ? [...quickSelectedMedia.value] : ['筆電'],
+            otherMediaText: quickOtherMediaText.value,
+            applicantName: '',
+            studentId: '',
+            expectedCount: null,
+            date: nextMondayStr,
+            startPeriod: '06',
+            endPeriod: '07',
+            purpose: '',
+            agreedTerms: false
+          };
+        };
+
+        const submitApplication = () => {
+          if (!applyModal.value.agreedTerms) return;
+
+          if (!/^[0-9A-Za-z]{9}$/.test(applyModal.value.studentId)) {
+            showToast('請輸入正確的 9 碼學號（例如：413730001）', 'warning');
+            return;
+          }
+
+          if (isClassroomCategory(applyModal.value.category)) {
+            if (!applyModal.value.expectedCount || applyModal.value.expectedCount < 1) {
+              showToast('請填寫有效的預計借用人數', 'warning');
+              return;
+            }
+          }
+
+          const s = parseInt(applyModal.value.startPeriod, 10);
+          const e = parseInt(applyModal.value.endPeriod, 10);
+          if (twoHourLimitRooms.includes(applyModal.value.roomCode) && e > s + 1) {
+            showToast('L108、L109、L111 每次限借 2 小時', 'warning');
+            return;
+          }
+          for (let i = s; i <= e; i++) {
+            const codeStr = String(i).padStart(2, '0');
+            if (isPeriodUnavailable(codeStr)) {
+              const reasonTag = isPeriodCourseBlocked(codeStr) ? '固定課程' : '已被預約借用';
+              showToast(`第 ${codeStr} 節為${reasonTag}時段，請重新選擇節次`, 'warning');
+              return;
+            }
+          }
+
+          let finalItemName = applyModal.value.itemName;
+          if (applyModal.value.category === '一般媒體器材') {
+            if (applyModal.value.selectedMedia.length === 0) {
+              showToast('請至少勾選一項一般媒體器材', 'warning');
+              return;
+            }
+            finalItemName = applyModal.value.selectedMedia.map(i => {
+              if (i === '其他' && applyModal.value.otherMediaText.trim()) {
+                return `其他(${applyModal.value.otherMediaText.trim()})`;
+              }
+              return i;
+            }).join('、');
+          }
+
+          const newId = 'REQ-' + String(Math.floor(100000 + Math.random() * 900000));
+          const submittedId = applyModal.value.studentId.trim();
+          const nowStamp = getCurrentTimestamp();
+
+          requests.value.unshift({
+            id: newId,
+            createdAt: nowStamp,
+            updatedAt: nowStamp,
+            applicantName: applyModal.value.applicantName.trim(),
+            studentId: submittedId,
+            category: applyModal.value.category,
+            itemName: finalItemName,
+            expectedCount: isClassroomCategory(applyModal.value.category) ? applyModal.value.expectedCount : null,
+            date: applyModal.value.date,
+            timeSlot: formattedSelectedPeriods.value,
+            purpose: applyModal.value.purpose.trim(),
+            status: '待審核',
+            rejectReason: ''
+          });
+
+          studentSearchInput.value = submittedId;
+          queriedStudentId.value = submittedId;
+
+          if (applyModal.value.category === '一般媒體器材') {
+            quickSelectedMedia.value = [];
+            quickOtherMediaText.value = '';
+          }
+
+          applyModal.value.show = false;
+          showToast(`申請已送出（編號 ${newId}）！`, 'success');
+        };
+
+        // 工頭後台操作
+        const toggleAnyRoom = (room) => {
+          room.isOpen = !room.isOpen;
+          showToast(
+            `${room.code} ${room.name} 已切換為「${room.isOpen ? '開放中' : '維護暫停'}」`,
+            room.isOpen ? 'success' : 'warning'
+          );
+        };
+
+        const approveRequest = (req) => {
+          req.status = '借用中';
+          req.updatedAt = getCurrentTimestamp();
+          showToast(`已核准 ${req.applicantName}（${req.itemName}）之借用申請`, 'success');
+        };
+
+        const rejectModal = ref({ show: false, target: null, reason: '' });
+        const openRejectModal = (req) => {
+          rejectModal.value = { show: true, target: req, reason: '時段衝突' };
+        };
+        const confirmReject = () => {
+          if (!rejectModal.value.target || !rejectModal.value.reason) return;
+          rejectModal.value.target.status = '已退件';
+          rejectModal.value.target.rejectReason = rejectModal.value.reason;
+          rejectModal.value.target.updatedAt = getCurrentTimestamp();
+          showToast(`已退回 ${rejectModal.value.target.applicantName} 的申請案件`, 'warning');
+          rejectModal.value.show = false;
+        };
+
+        const returnModal = ref({ show: false, target: null, verifiedOwner: false });
+        const openReturnModal = (req) => {
+          returnModal.value = { show: true, target: req, verifiedOwner: false };
+        };
+        const confirmReturnComplete = () => {
+          if (!returnModal.value.target || !returnModal.value.verifiedOwner) return;
+          returnModal.value.target.status = '已歸還';
+          returnModal.value.target.updatedAt = getCurrentTimestamp();
+          showToast(`已完成 ${returnModal.value.target.applicantName} 本人核對並結案歸還！`, 'success');
+          returnModal.value.show = false;
+        };
+
+        // 匯出借用紀錄為 UTF-8 BOM CSV 檔案（可用 Excel / Google 試算表直接開啟）
+        const exportRecordsToCSV = () => {
+          const headers = [
+            '申請編號',
+            '申請時間',
+            '最後更新時間',
+            '姓名',
+            '學號',
+            '借用項目',
+            '資源類別',
+            '借用日期',
+            '節次時段',
+            '預計人數',
+            '狀態',
+            '備註/退件原因'
+          ];
+
+          const escapeCSV = (val) => {
+            if (val === null || val === undefined) return '';
+            const str = String(val).replace(/"/g, '""');
+            return `"${str}"`;
+          };
+
+          const rows = requests.value.map(r => [
+            r.id,
+            r.createdAt,
+            r.updatedAt,
+            r.applicantName,
+            r.studentId,
+            r.itemName,
+            r.category,
+            r.date,
+            r.timeSlot,
+            r.expectedCount ? `${r.expectedCount} 人` : '',
+            r.status,
+            r.rejectReason ? `${r.purpose} (退件：${r.rejectReason})` : r.purpose
+          ].map(escapeCSV).join(','));
+
+          // 加上 UTF-8 BOM (\uFEFF) 避免 Excel 開啟中文亂碼
+          const csvContent = '\uFEFF' + [headers.map(escapeCSV).join(','), ...rows].join('\n');
+          const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+
+          const todayStr = formatDateStr(new Date());
+          const link = document.createElement('a');
+          link.setAttribute('href', url);
+          link.setAttribute('download', `ET_Classroom_借用紀錄_${todayStr}.csv`);
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+
+          showToast(`已匯出 ${requests.value.length} 筆借用紀錄 CSV 檔案！`, 'success');
+        };
+
+        const categoryBadgeClass = (cat) => {
+          switch (cat) {
+            case '一般教室':
+              return 'bg-sky-50 text-tkuBlue border border-sky-200';
+            case '電腦教室':
+              return 'bg-amber-50 text-amber-800 border border-amber-200';
+            case '專業攝影器材':
+              return 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+            case '一般媒體器材':
+              return 'bg-teal-50 text-teal-700 border border-teal-200';
+            default:
+              return 'bg-slate-100 text-slate-700';
+          }
+        };
+
+        const statusBadgeClass = (status) => {
+          switch (status) {
+            case '待審核':
+              return 'bg-amber-100 text-amber-800';
+            case '借用中':
+              return 'bg-sky-100 text-tkuBlue';
+            case '已歸還':
+              return 'bg-emerald-100 text-emerald-800';
+            case '已退件':
+              return 'bg-rose-100 text-rose-700';
+            default:
+              return 'bg-slate-100 text-slate-600';
+          }
+        };
+
+        return {
+          currentRole,
+          isAdminAuthenticated,
+          adminPasswordInput,
+          adminLoginModal,
+          handleAdminButtonClick,
+          closeAdminLoginModal,
+          submitAdminLogin,
+          logoutAdmin,
+          exportRecordsToCSV,
+          studentTabs,
+          activeStudentTab,
+          twoHourLimitRooms,
+          generalClassrooms,
+          computerClassrooms,
+          allClassroomsList,
+          adminRoomToggleTab,
+          displayedAdminControlRooms,
+          proCameras,
+          mediaEquipmentList,
+          quickSelectedMedia,
+          quickOtherMediaText,
+          noticeModal,
+          openNoticeModal,
+          proceedFromNoticeToForm,
+          periodOptions,
+          weekdayOptions,
+          getWeekdayLabel,
+          recurringRules,
+          newRuleForm,
+          handleNewRuleStartChange,
+          addRecurringRule,
+          removeRecurringRule,
+          hasRoomRecurringRule,
+          requests,
+          studentSearchInput,
+          queriedStudentId,
+          queriedStudentName,
+          personalRecentRequests,
+          executeStudentSearch,
+          quickFillTestId,
+          clearStudentSearch,
+          adminStatusFilter,
+          adminCategoryFilter,
+          filteredAdminRequests,
+          pendingCount,
+          approvedCount,
+          returnedCount,
+          toast,
+          showToast,
+          isClassroomCategory,
+          applyModal,
+          selectedDateDayOfWeek,
+          selectedDateWeekdayLabel,
+          isPeriodCourseBlocked,
+          isPeriodBooked,
+          isPeriodUnavailable,
+          getPeriodStatusLabel,
+          isEndPeriodDisabled,
+          validateSelectedPeriodsAgainstRules,
+          handleStartPeriodChange,
+          formattedSelectedPeriods,
+          openApplyModal,
+          formatQuickMediaSummary,
+          openMediaModalFromQuick,
+          submitApplication,
+          toggleAnyRoom,
+          approveRequest,
+          rejectModal,
+          openRejectModal,
+          confirmReject,
+          returnModal,
+          openReturnModal,
+          confirmReturnComplete,
+          categoryBadgeClass,
+          statusBadgeClass
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
